@@ -338,20 +338,34 @@ export function createApp(cfg: AppConfig, givenStore?: Store) {
   backupTimer?.unref();
   setTimeout(takeBackup, 5000).unref();
   // Supabase pauses free projects without activity for 7 days; the login only gets used now
-  // and then, so the server asks Supabase something twice a day to keep it awake.
+  // and then, so the server asks Supabase something every 6 hours to keep it awake.
   const keepSupabaseAwake = async () => {
     if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
     const base = cfg.supabaseUrl.replace(/\/$/, '');
     const headers = { apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${cfg.supabaseAnonKey}` };
-    for (const path of ['/rest/v1/', '/auth/v1/settings']) {
-      await fetch(base + path, { headers, signal: AbortSignal.timeout(10_000) })
-        .then((r) => r.body?.cancel())
+    const calls: [string, Record<string, string>][] = [
+      ['/rest/v1/', headers],
+      ['/auth/v1/settings', headers],
+    ];
+    // A real database read (auth.users) is what Supabase counts as activity; that needs the
+    // service role key, which only ever lives on the server.
+    if (cfg.supabaseServiceKey)
+      calls.push([
+        '/auth/v1/admin/users?page=1&per_page=1',
+        { apikey: cfg.supabaseServiceKey, Authorization: `Bearer ${cfg.supabaseServiceKey}` },
+      ]);
+    for (const [path, h] of calls) {
+      await fetch(base + path, { headers: h, signal: AbortSignal.timeout(10_000) })
+        .then((r) => {
+          if (!r.ok) console.warn('[supabase] keep-alive', path, r.status);
+          return r.body?.cancel();
+        })
         .catch((e: unknown) => console.warn('[supabase] keep-alive fejlede', path, e));
     }
   };
   const keepAliveTimer =
     !cfg.junior && cfg.supabaseUrl && cfg.supabaseKeepAlive !== false
-      ? setInterval(() => void keepSupabaseAwake(), 12 * 3600_000)
+      ? setInterval(() => void keepSupabaseAwake(), 6 * 3600_000)
       : null;
   keepAliveTimer?.unref();
   if (keepAliveTimer) setTimeout(() => void keepSupabaseAwake(), 60_000).unref();

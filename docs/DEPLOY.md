@@ -113,3 +113,13 @@ fly secrets set SUPABASE_SERVICE_ROLE_KEY=<service role key fra Supabase → Pro
 ```
 
 Nøglen må kun ligge som secret på serveren, aldrig i klienten. Uden den bliver e-mailen udfyldt næste gang spilleren logger ind.
+
+## Supabase-pause
+
+Gratis Supabase-projekter sættes på pause efter 7 dage uden aktivitet. Serveren spørger Supabase hver 6. time. Det, Supabase tæller som aktivitet, er databaselæsninger, og dem kan serveren kun lave med service role-nøglen:
+
+```
+fly secrets set SUPABASE_SERVICE_ROLE_KEY=<nøglen> -a hutel
+```
+
+Uden nøglen pinger serveren kun de offentlige endpoints, og det har vist sig ikke at være nok.
